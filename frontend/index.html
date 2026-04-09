@@ -1,0 +1,712 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>LunarScan — JARVIS</title>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;600;700;900&family=Share+Tech+Mono&display=swap" rel="stylesheet"/>
+<style>
+:root{
+  --green:#00ff9d; --green2:rgba(0,255,157,0.12); --green3:rgba(0,255,157,0.06);
+  --orange:#ff6b2b; --red:#ef4444;
+  --bg:#020f0a; --panel:rgba(4,18,12,0.94); --border:rgba(0,255,157,0.18);
+  --text:#b0f0d0; --muted:#3a6a52;
+}
+*{box-sizing:border-box;margin:0;padding:0;}
+body{min-height:100vh;background:var(--bg);font-family:'Share Tech Mono',monospace;color:var(--text);overflow-x:hidden;}
+
+/* ══ OVERLAY ══ */
+#jarvis-overlay{
+  position:fixed;inset:0;z-index:1000;background:rgba(2,10,6,0.97);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;
+  transition:opacity 0.5s,visibility 0.5s;
+}
+#jarvis-overlay.hidden{opacity:0;visibility:hidden;pointer-events:none;}
+
+/* ══ RINGS ══ */
+.face-wrap{position:relative;width:320px;height:320px;}
+.ring{position:absolute;border-radius:50%;border:1px solid rgba(0,255,157,0.15);top:50%;left:50%;transform:translate(-50%,-50%);}
+.ring-1{width:320px;height:320px;animation:cw 12s linear infinite;border-top-color:var(--green);}
+.ring-2{width:296px;height:296px;animation:ccw 7s linear infinite;border-right-color:var(--green);}
+.ring-3{width:272px;height:272px;animation:cw 20s linear infinite;border-bottom-color:rgba(0,255,157,0.4);}
+@keyframes cw{to{transform:translate(-50%,-50%) rotate(360deg);}}
+@keyframes ccw{to{transform:translate(-50%,-50%) rotate(-360deg);}}
+
+/* ══ FACE CIRCLE ══ */
+.face-circle{
+  position:absolute;width:244px;height:244px;border-radius:50%;
+  top:50%;left:50%;transform:translate(-50%,-50%);
+  background:radial-gradient(circle at 38% 35%,#041a0e,#010806 70%);
+  border:1px solid rgba(0,255,157,0.25);
+  box-shadow:0 0 50px rgba(0,255,157,0.1),inset 0 0 30px rgba(0,255,157,0.04);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;
+  overflow:hidden;
+}
+.face-circle::after{
+  content:'';position:absolute;inset:0;
+  background:repeating-linear-gradient(0deg,transparent,transparent 3px,rgba(0,255,157,0.018) 3px,rgba(0,255,157,0.018) 4px);
+  pointer-events:none;
+}
+.bracket{position:absolute;width:18px;height:18px;border-color:rgba(0,255,157,0.45);border-style:solid;}
+.bracket.tl{top:12px;left:12px;border-width:2px 0 0 2px;}
+.bracket.tr{top:12px;right:12px;border-width:2px 2px 0 0;}
+.bracket.bl{bottom:12px;left:12px;border-width:0 0 2px 2px;}
+.bracket.br{bottom:12px;right:12px;border-width:0 2px 2px 0;}
+
+/* ══ EYES ══ */
+.eyes-row{display:flex;gap:30px;align-items:center;position:relative;z-index:2;}
+.eye{
+  width:44px;height:20px;border-radius:50%;background:var(--green);
+  box-shadow:0 0 18px var(--green),0 0 40px rgba(0,255,157,0.3);
+  position:relative;transition:all 0.3s;animation:blink 4s ease-in-out infinite;
+}
+.eye::after{content:'';position:absolute;width:10px;height:10px;border-radius:50%;background:rgba(255,255,255,0.4);top:3px;left:7px;}
+@keyframes blink{0%,88%,100%{transform:scaleY(1);}93%{transform:scaleY(0.06);}}
+.eye.listening{background:var(--red);box-shadow:0 0 20px var(--red),0 0 50px rgba(239,68,68,0.3);animation:ear 0.55s ease-in-out infinite alternate;}
+.eye.speaking{background:var(--green);box-shadow:0 0 26px var(--green),0 0 60px rgba(0,255,157,0.45);animation:speakeye 0.3s ease-in-out infinite alternate;}
+@keyframes ear{from{transform:scaleY(1);}to{transform:scaleY(1.4) scaleX(1.1);}}
+@keyframes speakeye{from{transform:scaleY(0.4);}to{transform:scaleY(1.2);}}
+
+/* ══ CANVAS MOUTH ══ */
+.mouth-container{position:relative;z-index:2;display:flex;flex-direction:column;align-items:center;gap:7px;}
+.mouth-wrap{
+  border-radius:8px;overflow:hidden;
+  border:2px solid rgba(0,255,157,0.5);
+  box-shadow:0 0 20px rgba(0,255,157,0.25),0 0 40px rgba(0,255,157,0.08),inset 0 0 10px rgba(0,255,157,0.06);
+  transition:box-shadow 0.3s,border-color 0.3s;
+}
+.mouth-wrap.talking{
+  border-color:var(--green);
+  box-shadow:0 0 35px rgba(0,255,157,0.65),0 0 70px rgba(0,255,157,0.2),inset 0 0 16px rgba(0,255,157,0.12);
+}
+.mouth-wrap.listening-glow{
+  border-color:rgba(0,255,157,0.35);
+  box-shadow:0 0 16px rgba(0,255,157,0.3),inset 0 0 8px rgba(0,255,157,0.05);
+}
+#mouth-canvas{display:block;}
+.mouth-dots{display:flex;gap:7px;align-items:center;}
+.mouth-dot{width:6px;height:6px;border-radius:50%;background:rgba(0,255,157,0.15);border:1px solid rgba(0,255,157,0.3);transition:all 0.15s;}
+.mouth-dot.active{background:var(--green);box-shadow:0 0 10px var(--green),0 0 20px rgba(0,255,157,0.3);transform:scale(1.4);}
+
+/* ══ NAME/STATUS ══ */
+.jarvis-name{font-family:'Orbitron',sans-serif;font-size:1.8rem;font-weight:900;letter-spacing:0.3em;color:#fff;text-shadow:0 0 30px var(--green),0 0 60px rgba(0,255,157,0.2);}
+.jarvis-sub{font-size:0.58rem;letter-spacing:0.22em;color:var(--green);text-align:center;}
+#face-status{font-size:0.72rem;color:var(--green);letter-spacing:0.12em;min-height:18px;}
+.jarvis-bubble{
+  max-width:440px;min-height:54px;background:rgba(0,255,157,0.04);
+  border:1px solid rgba(0,255,157,0.15);border-radius:12px;padding:13px 18px;
+  font-size:0.8rem;color:#d0ffe8;line-height:1.65;text-align:center;font-style:italic;
+}
+
+/* ══ FACE BUTTONS ══ */
+.face-btn{font-family:'Orbitron',sans-serif;font-size:0.68rem;letter-spacing:0.13em;padding:11px 28px;border-radius:8px;cursor:pointer;border:1px solid;transition:all 0.2s;text-transform:uppercase;}
+.btn-activate{background:rgba(0,255,157,0.1);border-color:var(--green);color:var(--green);}
+.btn-activate:hover{background:rgba(0,255,157,0.22);box-shadow:0 0 18px rgba(0,255,157,0.3);}
+.btn-close{background:rgba(255,107,43,0.08);border-color:var(--orange);color:var(--orange);font-size:0.6rem;}
+.btn-close:hover{background:rgba(255,107,43,0.2);}
+
+/* ══ MAIN APP ══ */
+#main-app{padding:28px 32px;}
+.topbar{
+  display:flex;align-items:center;justify-content:space-between;
+  margin-bottom:26px;padding:14px 26px;
+  background:var(--panel);border:1px solid var(--border);border-radius:12px;backdrop-filter:blur(10px);
+}
+.app-title{font-family:'Orbitron',sans-serif;font-size:0.95rem;font-weight:700;color:#fff;letter-spacing:0.1em;}
+.app-sub{font-size:0.58rem;color:rgba(0,255,157,0.5);margin-top:3px;letter-spacing:0.14em;}
+.call-btn{
+  display:flex;align-items:center;gap:9px;padding:9px 20px;
+  background:rgba(0,255,157,0.07);border:1px solid rgba(0,255,157,0.28);
+  border-radius:28px;cursor:pointer;font-family:'Orbitron',sans-serif;
+  font-size:0.58rem;letter-spacing:0.1em;color:var(--green);transition:all 0.2s;
+}
+.call-btn:hover{background:rgba(0,255,157,0.16);box-shadow:0 0 14px rgba(0,255,157,0.2);}
+.call-dot{width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 7px var(--green);animation:pdot 2s infinite;}
+@keyframes pdot{0%,100%{opacity:1;}50%{opacity:0.2;}}
+
+.grid{display:grid;grid-template-columns:360px 1fr;gap:22px;align-items:start;}
+.card{background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:24px;backdrop-filter:blur(10px);}
+.card h2{font-family:'Orbitron',sans-serif;font-size:0.68rem;letter-spacing:0.14em;color:var(--green);margin-bottom:18px;text-transform:uppercase;}
+
+label{display:block;font-size:0.7rem;color:#5a9a72;margin-bottom:7px;letter-spacing:0.05em;}
+input[type="file"]{
+  width:100%;border:1px dashed rgba(0,255,157,0.2);border-radius:8px;padding:12px 14px;
+  font-size:0.73rem;font-family:inherit;color:var(--text);
+  background:rgba(0,255,157,0.03);outline:none;margin-bottom:16px;cursor:pointer;transition:border-color 0.2s;
+}
+input[type="file"]:hover{border-color:var(--green);}
+.slider-row{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:16px;}
+.slider-group label{display:flex;justify-content:space-between;margin-bottom:7px;}
+.sv{color:var(--green);}
+input[type="range"]{-webkit-appearance:none;width:100%;height:3px;background:rgba(0,255,157,0.12);border-radius:2px;outline:none;border:none;padding:0;margin-bottom:0;}
+input[type="range"]::-webkit-slider-thumb{-webkit-appearance:none;width:13px;height:13px;border-radius:50%;background:var(--green);box-shadow:0 0 8px var(--green);cursor:pointer;}
+
+.detect-btn{
+  width:100%;padding:12px;font-family:'Orbitron',sans-serif;font-size:0.7rem;
+  letter-spacing:0.14em;text-transform:uppercase;
+  background:linear-gradient(135deg,#00c97a,#007a45);
+  color:#fff;border:none;border-radius:10px;cursor:pointer;transition:all 0.2s;
+  box-shadow:0 0 20px rgba(0,255,157,0.2);
+}
+.detect-btn:disabled{background:#0a1f13;box-shadow:none;cursor:not-allowed;opacity:0.4;}
+.detect-btn:not(:disabled):hover{transform:translateY(-2px);box-shadow:0 4px 26px rgba(0,255,157,0.35);}
+
+.listen-bar{display:none;align-items:center;gap:8px;margin-top:12px;padding:8px 12px;background:rgba(239,68,68,0.08);border:1px solid rgba(239,68,68,0.25);border-radius:8px;}
+.listen-bar.show{display:flex;}
+.listen-bar span{font-size:0.68rem;color:#fca5a5;}
+.listen-pulse{width:8px;height:8px;border-radius:50%;background:var(--red);animation:pdot 0.8s infinite;}
+
+.cmd-guide{margin-top:12px;background:var(--green3);border:1px solid rgba(0,255,157,0.1);border-radius:10px;padding:11px 13px;}
+.cmd-title{font-size:0.58rem;letter-spacing:0.16em;color:var(--green);margin-bottom:7px;text-transform:uppercase;}
+.cmd-row{display:flex;align-items:center;gap:7px;margin-bottom:4px;font-size:0.64rem;color:var(--muted);}
+.cmd-key{background:var(--green2);color:var(--green);border:1px solid rgba(0,255,157,0.25);border-radius:4px;padding:1px 7px;font-size:0.6rem;white-space:nowrap;}
+
+.error{margin-top:10px;padding:9px 13px;background:rgba(239,68,68,0.07);border:1px solid rgba(239,68,68,0.25);border-radius:8px;font-size:0.72rem;color:#fca5a5;}
+
+.ready-panel{text-align:center;padding:80px 20px;color:var(--muted);}
+.ready-panel h3{font-family:'Orbitron',sans-serif;font-size:0.75rem;color:#2a5a3a;margin-bottom:10px;letter-spacing:0.1em;}
+
+.results{display:flex;flex-direction:column;gap:18px;}
+.stat-row{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;}
+.stat-box{text-align:center;padding:14px 10px;background:var(--green3);border:1px solid var(--border);border-radius:10px;border-top-width:2px;}
+.stat-box.g1{border-top-color:var(--green);}
+.stat-box.g2{border-top-color:#00e070;}
+.stat-box.g3{border-top-color:#80ffcc;}
+.stat-val{font-family:'Orbitron',sans-serif;font-size:1.5rem;color:#fff;}
+.stat-lbl{font-size:0.58rem;color:var(--muted);margin-top:4px;letter-spacing:0.1em;text-transform:uppercase;}
+
+.img-row{display:grid;grid-template-columns:1fr 1fr;gap:14px;}
+.img-label{font-size:0.62rem;color:var(--muted);text-align:center;margin-bottom:6px;letter-spacing:0.08em;text-transform:uppercase;}
+.img-box img{width:100%;border-radius:10px;border:1px solid var(--border);object-fit:cover;max-height:380px;min-height:250px;background:#010a05;}
+
+.scores-section h4{font-size:0.68rem;color:var(--green);margin-bottom:10px;letter-spacing:0.1em;text-transform:uppercase;}
+.score-list{display:flex;flex-direction:column;gap:5px;max-height:160px;overflow-y:auto;}
+.score-list::-webkit-scrollbar{width:3px;}
+.score-list::-webkit-scrollbar-thumb{background:var(--border);}
+.score-item{display:flex;align-items:center;gap:10px;}
+.score-num{font-size:0.62rem;color:var(--muted);width:56px;flex-shrink:0;}
+.score-bg{flex:1;height:5px;background:rgba(0,255,157,0.08);border-radius:3px;}
+.score-fill{height:100%;border-radius:3px;background:var(--green);transition:width 0.5s;}
+.score-v{font-size:0.62rem;color:var(--green);width:34px;text-align:right;flex-shrink:0;}
+
+/* ── Report with typewriter cursor ── */
+.report-section h4{font-size:0.68rem;color:var(--green);display:flex;align-items:center;gap:8px;margin-bottom:10px;letter-spacing:0.1em;text-transform:uppercase;}
+.badge{font-size:0.56rem;padding:2px 8px;background:var(--green2);border:1px solid rgba(0,255,157,0.2);color:var(--green);border-radius:20px;}
+.report-section textarea{
+  width:100%;background:var(--green3);border:1px solid var(--border);border-radius:8px;
+  padding:12px 14px;font-family:'Share Tech Mono',monospace;
+  font-size:0.78rem;line-height:1.8;color:var(--green);
+  resize:vertical;outline:none;margin-bottom:0;
+  caret-color:var(--green);
+}
+/* Typing badge */
+.typing-badge{
+  display:none;align-items:center;gap:6px;
+  font-size:0.6rem;color:var(--green);letter-spacing:0.1em;
+  margin-bottom:6px;
+}
+.typing-badge.show{display:flex;}
+.typing-dot{width:5px;height:5px;border-radius:50%;background:var(--green);animation:tdot 0.6s ease-in-out infinite alternate;}
+.typing-dot:nth-child(2){animation-delay:0.2s;}
+.typing-dot:nth-child(3){animation-delay:0.4s;}
+@keyframes tdot{from{opacity:0.2;transform:scale(0.8);}to{opacity:1;transform:scale(1.2);}}
+
+.copy-btn{margin-top:8px;float:right;font-family:'Orbitron',sans-serif;font-size:0.56rem;letter-spacing:0.1em;padding:5px 12px;border:1px solid var(--border);border-radius:6px;background:transparent;color:var(--muted);cursor:pointer;}
+.copy-btn:hover{border-color:var(--green);color:var(--green);}
+
+.spinner{display:inline-block;width:13px;height:13px;border:2px solid rgba(255,255,255,0.18);border-top-color:#fff;border-radius:50%;animation:spin 0.8s linear infinite;vertical-align:middle;margin-right:7px;}
+@keyframes spin{to{transform:rotate(360deg);}}
+</style>
+</head>
+<body>
+
+<!-- ══ JARVIS FACE ══ -->
+<div id="jarvis-overlay">
+  <div class="face-wrap">
+    <div class="ring ring-1"></div>
+    <div class="ring ring-2"></div>
+    <div class="ring ring-3"></div>
+    <div class="face-circle">
+      <div class="bracket tl"></div><div class="bracket tr"></div>
+      <div class="bracket bl"></div><div class="bracket br"></div>
+      <div class="eyes-row">
+        <div class="eye" id="eye-l"></div>
+        <div class="eye" id="eye-r"></div>
+      </div>
+      <!-- CANVAS MOUTH -->
+      <div class="mouth-container">
+        <div class="mouth-wrap" id="mouth-wrap">
+          <canvas id="mouth-canvas" width="140" height="34"></canvas>
+        </div>
+        <div class="mouth-dots">
+          <div class="mouth-dot" id="md0"></div>
+          <div class="mouth-dot" id="md1"></div>
+          <div class="mouth-dot" id="md2"></div>
+          <div class="mouth-dot" id="md3"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="jarvis-name">J.A.R.V.I.S</div>
+  <div class="jarvis-sub">JUST A RATHER VERY INTELLIGENT SYSTEM</div>
+  <div id="face-status">STANDBY</div>
+
+  <div class="jarvis-bubble" id="face-bubble">
+    Hello. I am JARVIS, your lunar analysis assistant.<br/>
+    Click <strong>ACTIVATE</strong> to begin voice control.
+  </div>
+
+  <div style="display:flex;gap:12px;">
+    <button class="face-btn btn-activate" onclick="activateJarvis()">🎙 ACTIVATE</button>
+    <button class="face-btn btn-close" onclick="closeOverlay()">ENTER DASHBOARD</button>
+  </div>
+</div>
+
+<!-- ══ MAIN APP ══ -->
+<div id="main-app">
+  <div class="topbar">
+    <div>
+      <div class="app-title">🌕 LUNARSCAN — CRATER DETECTION</div>
+      <div class="app-sub">YOLOV8 · OPENROUTER AI · JARVIS v2.0</div>
+    </div>
+    <button class="call-btn" onclick="openOverlay()">
+      <div class="call-dot"></div>CALL JARVIS
+    </button>
+  </div>
+
+  <div class="grid">
+    <!-- LEFT -->
+    <div class="card">
+      <h2>Upload &amp; Settings</h2>
+      <label>Upload Lunar Image</label>
+      <input type="file" id="img-input" accept=".jpg,.jpeg,.png" onchange="onFileChange(event)"/>
+      <div class="slider-row">
+        <div class="slider-group">
+          <label>Confidence <span class="sv" id="conf-lbl">0.90</span></label>
+          <input type="range" id="conf" min="0" max="1" step="0.01" value="0.90"
+            oninput="document.getElementById('conf-lbl').textContent=parseFloat(this.value).toFixed(2)"/>
+        </div>
+        <div class="slider-group">
+          <label>IoU Threshold <span class="sv" id="iou-lbl">0.45</span></label>
+          <input type="range" id="iou" min="0" max="1" step="0.01" value="0.45"
+            oninput="document.getElementById('iou-lbl').textContent=parseFloat(this.value).toFixed(2)"/>
+        </div>
+      </div>
+      <button class="detect-btn" id="detect-btn" disabled onclick="runDetection()">DETECT CRATERS</button>
+      <div class="listen-bar" id="listen-bar">
+        <div class="listen-pulse"></div>
+        <span>JARVIS listening... speak now</span>
+      </div>
+      <div class="cmd-guide">
+        <div class="cmd-title">🎙 Jarvis Voice Commands</div>
+        <div class="cmd-row"><span class="cmd-key">detect / scan</span> Run detection</div>
+        <div class="cmd-row"><span class="cmd-key">status / results</span> Read results aloud</div>
+        <div class="cmd-row"><span class="cmd-key">copy report</span> Copy to clipboard</div>
+        <div class="cmd-row"><span class="cmd-key">clear / reset</span> Start over</div>
+        <div class="cmd-row"><span class="cmd-key">stop / goodbye</span> Deactivate voice</div>
+        <div class="cmd-row"><span class="cmd-key">anything else</span> AI answers it</div>
+      </div>
+      <div class="error" id="error-box" style="display:none"></div>
+    </div>
+
+    <!-- RIGHT -->
+    <div class="card">
+      <div class="ready-panel" id="ready-panel">
+        <h3>AWAITING SCAN</h3>
+        <p style="font-size:0.72rem;">Upload a lunar image → click Detect<br/>or call JARVIS and say "detect"</p>
+      </div>
+
+      <div class="results" id="results" style="display:none">
+        <div class="stat-row">
+          <div class="stat-box g1"><div class="stat-val" id="r-count">—</div><div class="stat-lbl">Total Craters</div></div>
+          <div class="stat-box g2"><div class="stat-val" id="r-avg">—</div><div class="stat-lbl">Avg Confidence</div></div>
+          <div class="stat-box g3"><div class="stat-val" id="r-peak">—</div><div class="stat-lbl">Peak Score</div></div>
+        </div>
+
+        <div class="img-row">
+          <div class="img-box"><div class="img-label">Original Image</div><img id="img-original" src="" alt="original"/></div>
+          <div class="img-box"><div class="img-label">Detected Craters</div><img id="img-annotated" src="" alt="annotated"/></div>
+        </div>
+
+        <div class="scores-section">
+          <h4 id="scores-title">Confidence Scores</h4>
+          <div class="score-list" id="score-list"></div>
+        </div>
+
+        <div class="report-section">
+          <h4>
+            ✨ AI Geological Report
+            <span class="badge" id="report-badge">—</span>
+          </h4>
+          <!-- Typing indicator -->
+          <div class="typing-badge" id="typing-badge">
+            <div class="typing-dot"></div>
+            <div class="typing-dot"></div>
+            <div class="typing-dot"></div>
+            <span>JARVIS writing report...</span>
+          </div>
+          <textarea id="report-box" rows="7" readonly placeholder="Report will appear here..."></textarea>
+          <button class="copy-btn" onclick="copyReport()">📋 COPY</button>
+          <div style="clear:both"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ═══ KEYS — replace with your actual keys ═══ */
+// const OPENROUTER_KEY = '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'; // sk-or-v1-...
+const OR_MODEL       = 'deepseek/deepseek-r1:free';
+
+/* ═══ STATE ═══ */
+let selectedFile  = null;
+let previewURL    = null;
+let recognition   = null;
+let isListening   = false;
+let lastResults   = null;
+let mouthTimer    = null;
+let dotTimer      = null;
+let mouthMode     = 'idle';
+let typeTimer     = null;
+
+
+const CVS      = document.getElementById('mouth-canvas');
+const CTX      = CVS.getContext('2d');
+const CW       = CVS.width;
+const CH       = CVS.height;
+const NUM_BARS = 12;
+let barHeights = new Array(NUM_BARS).fill(4);
+let barTargets = new Array(NUM_BARS).fill(4);
+
+function drawMouth() {
+  CTX.clearRect(0, 0, CW, CH);
+  CTX.fillStyle = '#010d06';
+  CTX.fillRect(0, 0, CW, CH);
+  // Scanlines
+  for (let y = 0; y < CH; y += 5) {
+    CTX.fillStyle = 'rgba(0,255,157,0.022)';
+    CTX.fillRect(0, y, CW, 1);
+  }
+  if (mouthMode === 'idle')      drawIdleMouth();
+  else if (mouthMode === 'talking')   drawTalkingBars();
+  else if (mouthMode === 'listening') drawListeningWave();
+}
+
+/* ── IDLE: flat dim line ── */
+function drawIdleMouth() {
+  const mid = CH / 2;
+  CTX.shadowColor = '#00ff9d'; CTX.shadowBlur = 8;
+  CTX.strokeStyle = 'rgba(0,255,157,0.6)';
+  CTX.lineWidth   = 2.5; CTX.lineCap = 'round';
+  CTX.beginPath(); CTX.moveTo(20, mid); CTX.lineTo(CW - 20, mid); CTX.stroke();
+  CTX.shadowBlur  = 0;
+}
+
+/* ── TALKING: flat line that pulses in thickness & brightness ── */
+let talkT = 0;
+function drawTalkingBars() {
+  talkT += 0.12;
+  const mid   = CH / 2;
+  const pulse = 0.5 + 0.5 * Math.sin(talkT);
+  CTX.shadowColor = '#00ff9d';
+  CTX.shadowBlur  = 8 + pulse * 16;
+  CTX.strokeStyle = 'rgba(0,255,157,' + (0.7 + pulse * 0.3) + ')';
+  CTX.lineWidth   = 2.5 + pulse * 3;
+  CTX.lineCap     = 'round';
+  CTX.beginPath(); CTX.moveTo(14, mid); CTX.lineTo(CW - 14, mid); CTX.stroke();
+  CTX.shadowBlur  = 0;
+}
+
+/* ── LISTENING: flat line with travelling dot ── */
+let listenT = 0;
+function drawListeningWave() {
+  listenT += 0.04;
+  const mid = CH / 2;
+  CTX.strokeStyle = 'rgba(0,255,157,0.3)';
+  CTX.lineWidth   = 2; CTX.lineCap = 'round';
+  CTX.beginPath(); CTX.moveTo(14, mid); CTX.lineTo(CW - 14, mid); CTX.stroke();
+  const progress = (Math.sin(listenT) + 1) / 2;
+  const dotX     = 14 + progress * (CW - 28);
+  CTX.shadowColor = '#00ff9d'; CTX.shadowBlur = 14;
+  CTX.fillStyle   = 'rgba(0,255,157,0.95)';
+  CTX.beginPath(); CTX.arc(dotX, mid, 4, 0, Math.PI * 2); CTX.fill();
+  CTX.shadowBlur  = 0;
+}
+
+function mouthLoop() { drawMouth(); requestAnimationFrame(mouthLoop); }
+function setBarTargets() {
+  for (let i = 0; i < NUM_BARS; i++) {
+    const d = Math.abs(i - NUM_BARS / 2) / (NUM_BARS / 2);
+    barTargets[i] = (1 - d) * 38 + 6 + Math.random() * 14 - 7;
+  }
+}
+mouthLoop();
+
+/* ═══ MOUTH STATE ═══ */
+function startMouthTalking() {
+  mouthMode = 'talking';
+  document.getElementById('mouth-wrap').className = 'mouth-wrap talking';
+  clearInterval(mouthTimer);
+  mouthTimer = setInterval(setBarTargets, 85);
+  setBarTargets();
+  [0,1,2,3].forEach(i => document.getElementById('md'+i).classList.add('active'));
+}
+function stopMouthTalking() {
+  clearInterval(mouthTimer); mouthMode = 'idle';
+  document.getElementById('mouth-wrap').className = 'mouth-wrap';
+  barHeights.fill(4); barTargets.fill(4);
+  [0,1,2,3].forEach(i => document.getElementById('md'+i).classList.remove('active'));
+}
+function startMouthListening() {
+  mouthMode = 'listening';
+  document.getElementById('mouth-wrap').className = 'mouth-wrap listening-glow';
+  let di = 0; clearInterval(dotTimer);
+  dotTimer = setInterval(() => {
+    [0,1,2,3].forEach((_,i) => document.getElementById('md'+i).classList.toggle('active', i === di % 4));
+    di++;
+  }, 220);
+}
+function stopMouthListening() {
+  clearInterval(dotTimer); mouthMode = 'idle';
+  document.getElementById('mouth-wrap').className = 'mouth-wrap';
+  [0,1,2,3].forEach(i => document.getElementById('md'+i).classList.remove('active'));
+}
+
+/* ═══ FACE STATE ═══ */
+function setFaceState(state) {
+  ['eye-l','eye-r'].forEach(id => {
+    document.getElementById(id).className = 'eye ' + (state === 'idle' ? '' : state);
+  });
+  const map = {idle:'STANDBY', listening:'LISTENING...', speaking:'SPEAKING...'};
+  document.getElementById('face-status').textContent = map[state] || 'STANDBY';
+  if (state === 'speaking')  { stopMouthListening(); startMouthTalking(); }
+  else if (state === 'listening') { stopMouthTalking(); startMouthListening(); }
+  else { stopMouthTalking(); stopMouthListening(); }
+  document.getElementById('listen-bar').className = 'listen-bar' + (state === 'listening' ? ' show' : '');
+}
+
+function setFaceBubble(html) { document.getElementById('face-bubble').innerHTML = html; }
+
+/* ═══ OVERLAY ═══ */
+function openOverlay()  { document.getElementById('jarvis-overlay').classList.remove('hidden'); }
+function closeOverlay() { document.getElementById('jarvis-overlay').classList.add('hidden'); }
+
+/* ═══ TTS ═══ */
+function jarvisSpeak(text, stayOpen = false) {
+  setFaceBubble(text); openOverlay();
+  if (!('speechSynthesis' in window)) return;
+  window.speechSynthesis.cancel();
+  const utt  = new SpeechSynthesisUtterance(text);
+  utt.rate   = 0.92; utt.pitch = 0.72; utt.volume = 1;
+  const pref = window.speechSynthesis.getVoices().find(v =>
+    v.name.includes('Google UK English Male') || v.name.includes('Daniel') ||
+    v.name.includes('David') || v.name.toLowerCase().includes('male')
+  );
+  if (pref) utt.voice = pref;
+  setFaceState('speaking');
+  utt.onend = () => {
+    setFaceState(isListening ? 'listening' : 'idle');
+    if (!stayOpen && !isListening) setTimeout(closeOverlay, 800);
+  };
+  window.speechSynthesis.speak(utt);
+}
+
+/* ═══ OPENROUTER AI ═══ */
+async function askAI(msg) {
+  const ctx = lastResults
+    ? `You are JARVIS, British AI assistant for lunar crater detection.
+       Scan: ${lastResults.craterCount} craters, avg ${lastResults.avgConfidence}, peak ${lastResults.peakConfidence}.
+       Report: "${lastResults.geminiReport?.substring(0,200)}..."
+       Max 2 sentences. Concise JARVIS style.`
+    : `You are JARVIS, British AI for lunar crater detection. No scan yet. Max 2 sentences, JARVIS style.`;
+  try {
+    const r = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+      method:'POST',
+      headers:{'Content-Type':'application/json','Authorization':'Bearer '+OPENROUTER_KEY,'HTTP-Referer':'http://localhost','X-Title':'LunarScan JARVIS'},
+      body:JSON.stringify({model:OR_MODEL,messages:[{role:'system',content:ctx},{role:'user',content:msg}],max_tokens:120,temperature:0.85})
+    });
+    const d = await r.json();
+    return d?.choices?.[0]?.message?.content || 'I encountered in difficulty sir!';
+  } catch { return 'My knowledge connection is unavailable, sir.'; }
+}
+
+/* ═══ VOICE ═══ */
+function activateJarvis() {
+  if (!('webkitSpeechRecognition' in window) && !('SpeechRecognition' in window)) {
+    setFaceBubble('Voice recognition requires Chrome, sir.'); return;
+  }
+  startListening();
+  jarvisSpeak('JARVIS online. Voice control activated. Ready for commands, sir.', true);
+}
+function startListening() {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  recognition = new SR();
+  recognition.continuous = true; recognition.lang = 'en-US'; recognition.interimResults = false;
+  recognition.onstart  = () => { isListening = true; setFaceState('listening'); };
+  recognition.onresult = async (e) => {
+    const word = e.results[e.results.length-1][0].transcript.trim().toLowerCase();
+    setFaceBubble('🎙 You: <em>"' + word + '"</em>');
+    await handleCommand(word);
+  };
+  recognition.onerror = e => console.log('Voice error:', e.error);
+  recognition.onend   = () => { if (isListening) recognition.start(); };
+  recognition.start();
+}
+
+/* ═══ COMMANDS ═══ */
+async function handleCommand(word) {
+  if (word.includes('hello') || word.includes('hi jarvis')) {
+    jarvisSpeak('Hello sir, I am Jarvis!!', true);
+  } else if (word.includes('detect') || word.includes('scan') || word.includes('analyz')) {
+    if (!selectedFile) {
+      jarvisSpeak('No lunar image uploaded, sir. Please upload an image first.', true);
+    } else {
+      closeOverlay();
+      jarvisSpeak('Initiating crater detection. Engaging YOLOv8. Please stand by.');
+      setTimeout(() => runDetection(), 2200);
+    }
+  } else if (word.includes('status') || word.includes('result') || word.includes('how many')) {
+    if (lastResults) {
+      jarvisSpeak(`${lastResults.craterCount} craters detected, sir. Average confidence ${lastResults.avgConfidence}. Peak score ${lastResults.peakConfidence}.`, true);
+    } else {
+      jarvisSpeak('No scan performed yet. Upload an image and say detect.', true);
+    }
+  } else if (word.includes('copy')) {
+    const r = document.getElementById('report-box').value;
+    if (r) { navigator.clipboard.writeText(r); jarvisSpeak('Report copied to clipboard, sir.', true); }
+    else jarvisSpeak('No report available yet.', true);
+  } else if (word.includes('clear') || word.includes('reset')) {
+    jarvisSpeak('Resetting all systems, sir.');
+    setTimeout(() => location.reload(), 2500);
+  } else if (word.includes('stop') || word.includes('goodbye') || word.includes('deactivate')) {
+    isListening = false;
+    if (recognition) recognition.stop();
+    stopMouthListening();
+    jarvisSpeak('Voice control deactivated. Farewell, sir.');
+    setTimeout(closeOverlay, 4000);
+  } else if (word.includes('close') || word.includes('hide')) {
+    closeOverlay();
+  } else {
+    setFaceBubble('Processing your query...');
+    const reply = await askAI(word);
+    jarvisSpeak(reply, true);
+  }
+}
+
+/* ═══ FILE UPLOAD ═══ */
+function onFileChange(e) {
+  const f = e.target.files[0];
+  if (!f) return;
+  selectedFile = f; previewURL = URL.createObjectURL(f);
+  document.getElementById('detect-btn').disabled = false;
+  document.getElementById('error-box').style.display = 'none';
+  if (isListening) jarvisSpeak('Image loaded, sir. Say detect when ready.', true);
+}
+
+/* ═══ TYPEWRITER REPORT ═══ */
+function typeReport(text) {
+  clearInterval(typeTimer);
+  const box    = document.getElementById('report-box');
+  const badge  = document.getElementById('typing-badge');
+  box.value    = '';
+  badge.className = 'typing-badge show';
+  let i = 0;
+  typeTimer = setInterval(() => {
+    if (i >= text.length) {
+      clearInterval(typeTimer);
+      badge.className = 'typing-badge'; // hide when done
+      return;
+    }
+    box.value += text[i];
+    box.scrollTop = box.scrollHeight; 
+    i++;
+  }, 16); 
+}
+
+/* ═══ DETECTION ═══ */
+async function runDetection() {
+  if (!selectedFile) return;
+  const btn = document.getElementById('detect-btn');
+  btn.disabled = true; btn.innerHTML = '<span class="spinner"></span>SCANNING...';
+  document.getElementById('results').style.display = 'none';
+  document.getElementById('ready-panel').style.display = 'none';
+  document.getElementById('error-box').style.display = 'none';
+
+  try {
+    const fd = new FormData();
+    fd.append('image', selectedFile);
+    fd.append('conf', document.getElementById('conf').value);
+    fd.append('iou', document.getElementById('iou').value);
+    const res  = await fetch('http://localhost:8080/api/detect', {method:'POST',body:fd});
+    if (!res.ok) throw new Error('Server error ' + res.status);
+    const data = await res.json();
+    lastResults = data;
+    renderResults(data);
+
+    if (isListening) {
+      setTimeout(() => {
+        jarvisSpeak(
+          `Scan complete, sir. ${data.craterCount} craters detected. ` +
+          `Peak confidence ${data.peakConfidence}. Geological report is now printing on screen.`, true
+        );
+      }, 600);
+    }
+  } catch (err) {
+    document.getElementById('error-box').textContent = '⚠ ' + err.message + '. Ensure Flask (5000) and Spring Boot (8080) are running.';
+    document.getElementById('error-box').style.display  = 'block';
+    document.getElementById('ready-panel').style.display = 'block';
+    if (isListening) jarvisSpeak('Connection failed. Check Flask and Spring Boot are running.', true);
+  } finally {
+    btn.disabled = false; btn.innerHTML = 'DETECT CRATERS';
+  }
+}
+
+/* ═══ RENDER RESULTS ═══ */
+function renderResults(data) {
+  document.getElementById('r-count').textContent = data.craterCount;
+  document.getElementById('r-avg').textContent   = data.avgConfidence;
+  document.getElementById('r-peak').textContent  = data.peakConfidence;
+  document.getElementById('img-original').src    = previewURL;
+  document.getElementById('img-annotated').src   = data.annotatedImage;
+  document.getElementById('scores-title').textContent = `Confidence Scores — ${data.scores.length} Craters`;
+
+  const list = document.getElementById('score-list');
+  list.innerHTML = '';
+  data.scores.forEach((sc, i) => {
+    const c = sc > 0.93 ? '#00ff9d' : sc > 0.90 ? '#00e07a' : '#00b05a';
+    list.innerHTML += `
+      <div class="score-item">
+        <div class="score-num">Crater ${i+1}</div>
+        <div class="score-bg"><div class="score-fill" style="width:${sc*100}%;background:${c}"></div></div>
+        <div class="score-v">${sc}</div>
+      </div>`;
+  });
+
+  document.getElementById('report-badge').textContent = `${data.craterCount} craters`;
+
+  // Show results first
+  document.getElementById('ready-panel').style.display = 'none';
+  document.getElementById('results').style.display     = 'flex';
+
+  // Then typewrite the report
+  typeReport(data.geminiReport);
+}
+
+function copyReport() {
+  const txt = document.getElementById('report-box').value;
+  if (!txt) return;
+  navigator.clipboard.writeText(txt).then(() => {
+    const b = document.querySelector('.copy-btn');
+    b.textContent = '✅ COPIED';
+    setTimeout(() => b.textContent = '📋 COPY', 1500);
+  });
+}
+
+
+window.speechSynthesis.onvoiceschanged = () => window.speechSynthesis.getVoices();
+setTimeout(() => setFaceState('idle'), 400);
+</script>
+</body>
+</html>
